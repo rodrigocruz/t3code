@@ -51,6 +51,7 @@ interface Harness {
   readonly statuses?: ReadonlyArray<number>;
   /** The first send waits for this before the endpoint answers it. */
   readonly holdFirstSend?: Effect.Effect<void>;
+  readonly ingestHost?: string;
 }
 
 /** Runs `program` against the service and returns every batch it posted. */
@@ -58,7 +59,14 @@ const sentBy = <E>(
   program: (
     analytics: AnalyticsService.AnalyticsService["Service"],
   ) => Effect.Effect<void, E, never>,
-  { env = {}, policy, settings = {}, statuses = [204], holdFirstSend }: Harness = {},
+  {
+    env = {},
+    policy,
+    settings = {},
+    statuses = [204],
+    holdFirstSend,
+    ingestHost = "http://localhost",
+  }: Harness = {},
 ) =>
   Effect.gen(function* () {
     const requests: Array<HttpClientRequest.HttpClientRequest> = [];
@@ -79,7 +87,7 @@ const sentBy = <E>(
               ServerConfig.ServerConfig.layerTest(process.cwd(), { prefix: "t3-telemetry-" }),
               ConfigProvider.layer(
                 ConfigProvider.fromUnknown({
-                  T3CODE_TELEMETRY_HOST: "http://localhost",
+                  T3CODE_TELEMETRY_HOST: ingestHost,
                   // A name its user chose; only the family may leave the machine.
                   WSL_DISTRO_NAME: "Acme-Client-Secret-Ubuntu",
                 }),
@@ -507,24 +515,39 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
     }),
   );
 
-  it.effect("sends nothing when a managed policy or CI turns it off", () =>
-    Effect.gen(function* () {
-      const record = (analytics: AnalyticsService.AnalyticsService["Service"]) =>
-        analytics
-          .record("feature.used", { feature: "terminal.open" })
-          .pipe(Effect.andThen(analytics.flush));
-      const denied = yield* sentBy(record, {
-        env: { T3CODE_TELEMETRY_ENABLED: "true" },
-        policy: { schemaVersion: 1, organization: "Example Corp", limits: { telemetry: false } },
-      });
-      assert.deepEqual(denied, []);
-      const ci = yield* sentBy(record, { env: { CI: "true" } });
-      assert.deepEqual(ci, []);
-      assert.lengthOf(
-        yield* sentBy(record, { env: { CI: "true", T3CODE_TELEMETRY_TIER: "full" } }),
-        1,
-      );
-    }),
+  it.effect(
+    "sends nothing without an ingest host, or when a managed policy or CI turns it off",
+    () =>
+      Effect.gen(function* () {
+        const record = (analytics: AnalyticsService.AnalyticsService["Service"]) =>
+          analytics
+            .record("feature.used", { feature: "terminal.open" })
+            .pipe(Effect.andThen(analytics.flush));
+        const denied = yield* sentBy(record, {
+          env: { T3CODE_TELEMETRY_ENABLED: "true" },
+          policy: { schemaVersion: 1, organization: "Example Corp", limits: { telemetry: false } },
+        });
+        assert.deepEqual(denied, []);
+        // This fork has no built-in endpoint, so even Full from the environment stays Off.
+        const noHost = yield* sentBy(
+          (analytics) =>
+            Effect.gen(function* () {
+              assert.deepInclude(yield* analytics.status, {
+                effectiveTier: "off",
+                lockDetail: "T3CODE_TELEMETRY_HOST",
+              });
+              yield* record(analytics);
+            }),
+          { ingestHost: "", env: { T3CODE_TELEMETRY_TIER: "full" } },
+        );
+        assert.deepEqual(noHost, []);
+        const ci = yield* sentBy(record, { env: { CI: "true" } });
+        assert.deepEqual(ci, []);
+        assert.lengthOf(
+          yield* sentBy(record, { env: { CI: "true", T3CODE_TELEMETRY_TIER: "full" } }),
+          1,
+        );
+      }),
   );
 
   it.effect("retries a failed batch, and drops one the endpoint rejects", () =>

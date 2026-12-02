@@ -451,19 +451,7 @@ function TelemetryNotice({ environmentId }: { readonly environmentId: Environmen
   return (
     <p className="mt-auto pt-12 text-2xs leading-relaxed text-muted-foreground/70">
       {telemetryOff === undefined ? (
-        <T>
-          T3 Code collects pseudonymous product usage data to improve the app. To change the level
-          or turn it off, open Settings. For details, see the{" "}
-          <a
-            className="underline decoration-current/40 underline-offset-2 hover:text-muted-foreground"
-            href={PRIVACY_POLICY_URL}
-            target="_blank"
-            rel="noreferrer noopener"
-          >
-            privacy policy
-          </a>
-          .
-        </T>
+        <T>This build sends no product usage data unless you turn it on.</T>
       ) : (
         <>
           {telemetryOff}{" "}

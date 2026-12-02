@@ -5,6 +5,8 @@
 
 ## Consent
 
+- This fork has no built-in ingest endpoint. Without `T3CODE_TELEMETRY_HOST` the server holds
+  product analytics at Off, locked by that variable, whatever the saved tier or environment says.
 - Only missing preferences default to Minimal. Unreadable consent means Off without a timestamp.
   Desktop sends nothing until the preferred shell answers. A working fallback PATH cannot establish consent.
 - Only `server.setTelemetryTier` changes host consent. Keep the saved tier and timestamp together.
