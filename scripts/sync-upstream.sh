@@ -2,6 +2,7 @@
 # Sync this fork with pingdotgg/t3code:
 #   1. fast-forward `main` to upstream/main and push it to origin
 #   2. rebase the customization branch (default: custom) onto main
+#   3. if that branch tracks a remote branch, push it with --force-with-lease
 # Usage: scripts/sync-upstream.sh [branch]
 set -euo pipefail
 
@@ -42,6 +43,11 @@ if ! git rebase main; then
   echo "  git add <files> && git rebase --continue" >&2
   echo "Or undo the rebase with: git rebase --abort" >&2
   exit 1
+fi
+
+if git rev-parse --abbrev-ref "$branch@{upstream}" >/dev/null 2>&1; then
+  echo "==> Pushing $branch"
+  git push --force-with-lease origin "$branch"
 fi
 
 if [ -n "$start" ] && [ "$start" != "$branch" ]; then
