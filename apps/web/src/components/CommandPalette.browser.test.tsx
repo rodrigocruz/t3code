@@ -2,9 +2,9 @@ import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
-import { render } from "../../test/render";
+import { act, render } from "../../test/render";
 import { openCommandPalette } from "../commandPaletteBus";
-import { useCommandPaletteStore } from "../commandPaletteStore";
+import { dispatchCommandPalette, useCommandPaletteStore } from "../commandPaletteStore";
 import { LAST_USED_PROJECT_STORAGE_KEY } from "../hooks/useHandleNewThread";
 import { removeLocalStorageItem } from "../hooks/useLocalStorage";
 import { makeThreadFixture } from "../test-fixtures";
@@ -74,6 +74,42 @@ function makeProject(title: string): Project {
 }
 
 describe("CommandPalette open intents", () => {
+  it("opens the open-threads picker listing only threads that are not settled or snoozed", async () => {
+    const environmentId = EnvironmentId.make("local");
+    const projectId = ProjectId.make("acme");
+    setup({
+      projects: [makeProject("acme")],
+      threads: [
+        makeThreadFixture({ id: ThreadId.make("alpha"), environmentId, projectId, title: "Alpha" }),
+        makeThreadFixture({
+          id: ThreadId.make("bravo"),
+          environmentId,
+          projectId,
+          title: "Bravo",
+          settledOverride: "settled",
+        }),
+        makeThreadFixture({
+          id: ThreadId.make("charlie"),
+          environmentId,
+          projectId,
+          title: "Charlie",
+          snoozedUntil: "2999-01-01T00:00:00.000Z",
+        }),
+      ],
+    });
+    await using screen = await render(<CommandPalette>{null}</CommandPalette>);
+
+    await act(() => dispatchCommandPalette({ _tag: "ToggleOpenThreads" }));
+
+    await expect.element(page.getByPlaceholder("Search...")).toHaveFocus();
+    await expect
+      .element(page.getByRole("option", { name: /Alpha/ }))
+      .toHaveAttribute("data-active");
+    expect(page.getByRole("option").elements()).toHaveLength(1);
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(screen.router?.state.location.pathname).toBe("/local/alpha"));
+  });
+
   it("opens a searched project's latest listed thread, not a newer subagent, delegated task, or parked thread", async () => {
     const environmentId = EnvironmentId.make("local");
     const projectId = ProjectId.make("acme");
