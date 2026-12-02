@@ -12665,16 +12665,7 @@
   ],
   "216ab7514aea1d61": "Start without an agent",
   "501ce2d99da8bfd1": "Set up one agent to start.",
-  "b089e0792d542bed": [
-    "T3 Code collects pseudonymous product usage data to improve the app. To opt out, see the",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "privacy policy"
-    },
-    "."
-  ],
+  "b9a2914db315304f": "This build sends no product usage data unless you turn it on.",
   "b33f35083757b42c": [
     "See the",
     " ",
@@ -18571,7 +18562,7 @@
   ],
   "f21837892a7c1322": "See your agents, import projects, and set up your phone.",
   "4caaafb5bd6e5556": "Legal",
-  "3f03f3e80b3c8c28": "How we handle your data, including the pseudonymous product usage data T3 Code collects.",
+  "7917b25ae8137cc6": "How we handle your data. This build sends no product usage data unless you turn it on.",
   "839480a750be0623": ["How we handle your data. ", ["telemetryOff"]],
   "54519fa37a8ba2b2": "Notices for dependencies, assets, and optional tools used by T3 Code.",
   "e39a57514be028e9": "Review",
