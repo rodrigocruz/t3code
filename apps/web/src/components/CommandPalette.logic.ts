@@ -6,6 +6,7 @@ import {
   rankSearchGroups,
   scoreSearchTerms,
   scoreThreadSearch,
+  threadRecentUse,
   type SearchMatchHint,
   type SearchRange,
   type ThreadSearchSubject,
@@ -33,6 +34,10 @@ import {
 } from "@t3tools/contracts";
 import { filterFilesystemBrowseEntries } from "@t3tools/client-runtime/state/filesystem";
 import { isShownUnderParent } from "@t3tools/client-runtime/state/threads";
+import {
+  effectiveSnoozed,
+  type ThreadSnoozeShell,
+} from "@t3tools/client-runtime/state/thread-settled";
 import { type ReactNode } from "react";
 import { msg } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -40,6 +45,7 @@ import { formatRelativeTimeLabel } from "../timestampFormat";
 import { type Project, type SidebarThreadSummary, type Thread } from "../types";
 
 export const RECENT_THREAD_LIMIT = 12;
+export const OPEN_THREADS_GROUP = "open-threads";
 const NO_THREAD_KEYS: ReadonlySet<string> = new Set();
 export const ITEM_ICON_CLASS = "size-4 text-icon-muted";
 export const ADDON_ICON_CLASS = "size-4";
@@ -86,7 +92,7 @@ export interface WorkspaceFolderPickerTarget {
 }
 
 export type CommandPaletteOpenIntent =
-  | { readonly kind: "new-thread-in" | "change-theme" }
+  | { readonly kind: "new-thread-in" | "change-theme" | "open-threads" }
   | { readonly kind: "change-workspace-folder"; readonly target: WorkspaceFolderPickerTarget }
   | {
       readonly kind: "add-project";
@@ -122,6 +128,7 @@ export type CommandPaletteUiAction =
   | { readonly _tag: "OpenNewThreadIn" }
   | { readonly _tag: "OpenWorkspaceFolder"; readonly target: WorkspaceFolderPickerTarget }
   | { readonly _tag: "OpenChangeTheme" }
+  | { readonly _tag: "ToggleOpenThreads" }
   | {
       readonly _tag: "OpenChildSearch";
       readonly mode: "files" | "content";
@@ -189,6 +196,10 @@ export function reduceCommandPaletteUiState(
       return openWithIntent({ kind: "new-thread-in" });
     case "OpenChangeTheme":
       return openWithIntent({ kind: "change-theme" });
+    case "ToggleOpenThreads":
+      return state.open && state.openIntent?.kind === "open-threads"
+        ? { open: false, mode: state.mode, openIntent: null, session }
+        : openWithIntent({ kind: "open-threads" });
   }
 }
 
@@ -974,4 +985,32 @@ export function newThreadNoProjectIndex(
   }
   const pinnedCount = projects.filter((entry) => entry.pinned).length;
   return Math.min(pinnedCount + 1, projects.length);
+}
+
+export type OpenThreadShell = ThreadSnoozeShell &
+  Pick<SidebarThreadSummary, "environmentId" | "id" | "settledOverride" | "pinnedAt">;
+
+/**
+ * The thread rows the sidebar keeps out of its settled and snoozed sections,
+ * pinned first, then by last use.
+ */
+export function buildOpenThreadItems(
+  items: ReadonlyArray<CommandPaletteActionItem>,
+  threads: ReadonlyArray<OpenThreadShell>,
+  now: string,
+): CommandPaletteActionItem[] {
+  const pinnedByValue = new Map<string, boolean>();
+  for (const thread of threads) {
+    if (thread.settledOverride === "settled" || effectiveSnoozed(thread, { now })) continue;
+    pinnedByValue.set(`thread:${thread.environmentId}:${thread.id}`, thread.pinnedAt != null);
+  }
+  const recentUse = (item: CommandPaletteActionItem) =>
+    item.threadSearch ? threadRecentUse(item.threadSearch) : 0;
+  return items
+    .filter((item) => pinnedByValue.has(item.value))
+    .toSorted(
+      (left, right) =>
+        Number(pinnedByValue.get(right.value)) - Number(pinnedByValue.get(left.value)) ||
+        recentUse(right) - recentUse(left),
+    );
 }

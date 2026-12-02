@@ -172,6 +172,42 @@ describe("CommandPalette open intents", () => {
     await expect.element(page.getByRole("option").nth(1)).not.toHaveAttribute("data-highlighted");
   });
 
+  it("opens the open-threads picker listing only threads that are not settled or snoozed", async () => {
+    const environmentId = EnvironmentId.make("local");
+    const projectId = ProjectId.make("acme");
+    setup({
+      projects: [makeProject("acme")],
+      threads: [
+        makeThreadFixture({ id: ThreadId.make("alpha"), environmentId, projectId, title: "Alpha" }),
+        makeThreadFixture({
+          id: ThreadId.make("bravo"),
+          environmentId,
+          projectId,
+          title: "Bravo",
+          settledOverride: "settled",
+        }),
+        makeThreadFixture({
+          id: ThreadId.make("charlie"),
+          environmentId,
+          projectId,
+          title: "Charlie",
+          snoozedUntil: "2999-01-01T00:00:00.000Z",
+        }),
+      ],
+    });
+    await using screen = await render(<CommandPalette>{null}</CommandPalette>);
+
+    await act(() => dispatchCommandPalette({ _tag: "ToggleOpenThreads" }));
+
+    await expect.element(page.getByPlaceholder("Search...")).toHaveFocus();
+    await expect
+      .element(page.getByRole("option", { name: /Alpha/ }))
+      .toHaveAttribute("data-active");
+    expect(page.getByRole("option").elements()).toHaveLength(1);
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(screen.router?.state.location.pathname).toBe("/local/alpha"));
+  });
+
   it("opens a search intent with its query in the focused input", async () => {
     setup();
     await using _screen = await render(<CommandPalette>{null}</CommandPalette>);

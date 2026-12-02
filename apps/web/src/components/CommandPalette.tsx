@@ -74,6 +74,7 @@ import {
   FolderIcon,
   FolderPlusIcon,
   MessageSquareDashedIcon,
+  MessagesSquareIcon,
   LinkIcon,
   MessageSquareIcon,
   PaletteIcon,
@@ -227,6 +228,8 @@ import {
   getCommandPaletteMode,
   ITEM_ICON_CLASS,
   RECENT_THREAD_LIMIT,
+  OPEN_THREADS_GROUP,
+  buildOpenThreadItems,
   createCommandPaletteSearchState,
   type CommandPaletteGroup,
   resolveAddProjectEntry,
@@ -328,6 +331,11 @@ function openIntentView(
       return {
         addonIcon: <PaletteIcon className={ADDON_ICON_CLASS} />,
         groups: [{ value: "themes", label: resolve(msg("Change theme")), items: [] }],
+      };
+    case "open-threads":
+      return {
+        addonIcon: <MessagesSquareIcon className={ADDON_ICON_CLASS} />,
+        groups: [{ value: OPEN_THREADS_GROUP, label: resolve(msg("Open threads")), items: [] }],
       };
     case "search":
     case "change-workspace-folder":
@@ -497,7 +505,10 @@ function OpenCommandPaletteDialog(props: {
   const [highlightedItemValue, setHighlightedItemValue] = useState<string | null>(null);
   const resultListRef = useRef<LegendListRef | null>(null);
   // A pushed view drops the typed highlight until the user moves it again.
-  const highlightClearedRef = useRef(viewStack.length > 0);
+  // The open-threads picker is a switcher, so Enter must work straight away.
+  const highlightClearedRef = useRef(
+    viewStack.length > 0 && props.openIntent?.kind !== "open-threads",
+  );
   // Entering or leaving browse mode remounts the input; carry the caret across it.
   const remountSelectionRef = useRef<PendingInputSelection | null>(null);
   function clearTypedHighlight(): void {
@@ -1098,6 +1109,11 @@ function OpenCommandPaletteDialog(props: {
         (left.threadSearch ? threadRecentUse(left.threadSearch) : 0),
     )
     .slice(0, RECENT_THREAD_LIMIT);
+  const openThreadItems = buildOpenThreadItems(
+    allThreadItems,
+    threads,
+    new Date(searchNow).toISOString(),
+  );
 
   const pushPaletteView = useStableCallback((view: CommandPaletteView): void => {
     viewGeneration.current += 1;
@@ -1505,6 +1521,18 @@ function OpenCommandPaletteDialog(props: {
       groups: [{ value: NEW_THREAD_IN_GROUP, label: gt`Projects`, items: projectThreadItems }],
     });
   }
+
+  actionItems.push({
+    kind: "submenu",
+    value: "action:open-threads",
+    searchTerms: ["open threads", "switch thread", "go to thread", "active", "pick"],
+    title: gt`Open threads...`,
+    icon: <MessagesSquareIcon className={ITEM_ICON_CLASS} />,
+    addonIcon: <MessagesSquareIcon className={ADDON_ICON_CLASS} />,
+    shortcutCommand: "threadPicker.toggle",
+    // Rows fill in as the view opens; listing them here would repeat every thread in root search.
+    groups: [{ value: OPEN_THREADS_GROUP, label: gt`Open threads`, items: [] }],
+  });
 
   if (scratchTargetEnvironmentId !== null) {
     actionItems.push({
@@ -2008,11 +2036,13 @@ function OpenCommandPaletteDialog(props: {
             ]
           : currentView?.groups[0]?.value.startsWith(PORT_FORWARD_GROUP_PREFIX) && portForwardItem
             ? portForwardItem.groups
-            : currentView?.groups[0]?.value === "themes"
-              ? changeThemeItem.groups
-              : currentView?.groups[0]?.value === "appearance"
-                ? changeAppearanceItem.groups
-                : (currentView?.groups ?? rootGroups);
+            : currentView?.groups[0]?.value === OPEN_THREADS_GROUP
+              ? [{ value: OPEN_THREADS_GROUP, label: gt`Open threads`, items: openThreadItems }]
+              : currentView?.groups[0]?.value === "themes"
+                ? changeThemeItem.groups
+                : currentView?.groups[0]?.value === "appearance"
+                  ? changeAppearanceItem.groups
+                  : (currentView?.groups ?? rootGroups);
 
   const isLinkedThreadSearch =
     linkedThreadSearch?.linkedThreads !== undefined && deferredQuery === linkedThreadSearch.query;

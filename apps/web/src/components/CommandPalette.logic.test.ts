@@ -4,6 +4,7 @@ import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools
 import type { Thread } from "../types";
 import { makeThreadFixture } from "../test-fixtures";
 import {
+  buildOpenThreadItems,
   newThreadNoProjectIndex,
   buildNestedSearchItems,
   resolveCommandPaletteProject,
@@ -15,7 +16,9 @@ import {
   resolveAddProjectEntry,
   createCommandPaletteSearchState,
   reduceCommandPaletteSearchState,
+  type CommandPaletteActionItem,
   type CommandPaletteUiState,
+  type OpenThreadShell,
 } from "./CommandPalette.logic";
 
 describe("linked pull request thread navigation", () => {
@@ -120,6 +123,71 @@ describe("reduceCommandPaletteUiState", () => {
       openIntent: { kind: "add-project" },
       session: 3,
     });
+  });
+});
+
+describe("open threads picker", () => {
+  it("toggles closed only when the open-threads picker is the one showing", () => {
+    const closed: CommandPaletteUiState = {
+      open: false,
+      mode: "command",
+      openIntent: null,
+      session: 0,
+    };
+    const toggle = { _tag: "ToggleOpenThreads" } as const;
+    const opened = reduceCommandPaletteUiState(closed, toggle);
+    expect(opened).toMatchObject({ open: true, openIntent: { kind: "open-threads" }, session: 1 });
+    expect(reduceCommandPaletteUiState(opened, toggle)).toMatchObject({
+      open: false,
+      openIntent: null,
+    });
+    const commandPalette = reduceCommandPaletteUiState(closed, { _tag: "SetOpen", open: true });
+    expect(reduceCommandPaletteUiState(commandPalette, toggle)).toMatchObject({
+      open: true,
+      openIntent: { kind: "open-threads" },
+    });
+  });
+
+  it("lists only threads that are not settled or snoozed, pinned first, then by last use", () => {
+    const now = "2026-03-10T00:00:00.000Z";
+    const shell = (id: string, overrides: Partial<OpenThreadShell> = {}): OpenThreadShell => ({
+      environmentId: LOCAL_ENVIRONMENT_ID,
+      id: ThreadId.make(id),
+      settledOverride: null,
+      pinnedAt: null,
+      hasPendingApprovals: false,
+      hasPendingUserInput: false,
+      ...overrides,
+    });
+    const item = (id: string, activityAt: number): CommandPaletteActionItem => ({
+      kind: "action",
+      value: `thread:${LOCAL_ENVIRONMENT_ID}:${id}`,
+      searchTerms: [],
+      title: id,
+      icon: null,
+      threadSearch: { title: id, activityAt },
+      run: async () => {},
+    });
+    const items = buildOpenThreadItems(
+      [
+        item("older", 1),
+        item("settled", 9),
+        item("snoozed", 8),
+        item("newer", 5),
+        item("pinned", 0),
+        item("woke", 2),
+      ],
+      [
+        shell("older"),
+        shell("settled", { settledOverride: "settled" }),
+        shell("snoozed", { snoozedUntil: "2026-03-11T00:00:00.000Z" }),
+        shell("newer"),
+        shell("pinned", { pinnedAt: "2026-03-01T00:00:00.000Z" }),
+        shell("woke", { snoozedUntil: "2026-03-09T00:00:00.000Z" }),
+      ],
+      now,
+    );
+    expect(items.map((entry) => entry.title)).toEqual(["pinned", "newer", "woke", "older"]);
   });
 });
 
