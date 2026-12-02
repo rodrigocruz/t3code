@@ -16,7 +16,8 @@ export function resolveDesktopBaseDir(input: {
   readonly t3Home: Option.Option<string>;
 }): string {
   const configured = normalizeConfiguredBaseDir(input.t3Home);
-  if (Option.isNone(configured)) return input.joinPath(input.homeDirectory, ".t3");
+  // The fork keeps its own home so it never opens official T3 Code's ~/.t3 database.
+  if (Option.isNone(configured)) return input.joinPath(input.homeDirectory, ".t3-fork");
   const baseDir = configured.value;
   // Same rule as the server's resolveBaseDir, or the two would keep their state in different folders.
   if (baseDir === "~") return input.homeDirectory;
